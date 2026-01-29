@@ -20,7 +20,9 @@ _SETTINGS_DEFAULTS = {
 
 def _load_settings():
     settings = dict(_SETTINGS_DEFAULTS)
-    settings_path = os.path.join(os.path.dirname(__file__), "menusettings.txt")
+    settings_path = os.path.expanduser(
+        "~/linuxcnc/conversational/axis_integration/menusettings.txt"
+    )
     try:
         with open(settings_path, "r") as f:
             for raw in f:
