@@ -18,7 +18,7 @@ root_window = globals().get("root_window")
 _SETTINGS_DEFAULTS = {
     "script": "~/linuxcnc/conversational/axis_integration/run_profiler.sh",
     "menu_name": "Conversational",
-    "menu_label": "Profile (OD / ID)",
+    "menu_label": "Profile Editor",
 }
 
 def _load_settings():

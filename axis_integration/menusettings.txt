@@ -5,4 +5,4 @@
 # Lines starting with # are comments.
 script=~/linuxcnc/conversational/axis_integration/run_profiler.sh
 menu_name=Conversational
-menu_label=Profile (OD / ID)
+menu_label=Profile Editor...

@@ -2,9 +2,11 @@
 
 A lightweight Tk-based conversational editor for lathe profiles, designed for **LinuxCNC / PathPilot** style workflows.
 
-It lets you **sketch, edit, and preview turning profiles interactively**, then generates a correct **G71 or G72 roughing cycle with a G70 finish pass**. All core functionality uses only the Python standard library (Tk), so it can be dropped directly into a PyNGCGUI or AXIS environment.
+It lets you **sketch, edit, and preview turning profiles interactively**, then generates a correct **G71 or G72 roughing cycle with a G70 finish pass**. All core functionality uses only the Python standard library (Tk), so it can be dropped directly into a AXIS environment.
 
 Optional DXF / 3MF import is supported via external libraries.
+
+Built for my own use, but then realised that other might like it too...
 
 ---
 
@@ -16,7 +18,7 @@ Optional DXF / 3MF import is supported via external libraries.
 - **Monitor the first pass** before running unattended
 - **Back up your LinuxCNC configuration** before integrating with AXIS
 
-Errors in profile definition, cycle parameters, or tool setup can result in broken tools, damaged parts, or machine damage.
+Errors in profile definition, cycle parameters, or tool setup can result in broken tools, damaged parts, machine damage or worse, in imploded ego.
 
 ---
 
@@ -79,6 +81,7 @@ This tool is intentionally **not** a full CAD/CAM system. The goals are:
 - Optional arc segments using radius (R)
 - Segment list with live synchronization to the canvas
 - Clean-slate delete: start from an empty profile at any time
+- Optionalle pick up were you left off, state is saved automatically
 
 ### Drawing Aids
 - Shift modifier for **angle constraint** (0° / 45° / 90°)
@@ -97,7 +100,7 @@ This tool is intentionally **not** a full CAD/CAM system. The goals are:
 - 3MF / STL outline projection via trimesh
 - Imported outlines can be:
   - Applied as editable profile points, or
-  - Used as a **background template** for manual tracing
+  - Used as a **background template** (recommended) for manual tracing
 - See `examples/` folder for sample files with proper attribution
 
 ### Output
@@ -108,7 +111,6 @@ This tool is intentionally **not** a full CAD/CAM system. The goals are:
 - Automatic validation to prevent:
   - Non-monotonic Z paths
   - Invalid arc radii
-- Generator logic lives in `ProfileGenerator` for reuse
 
 ---
 
@@ -175,6 +177,7 @@ python3 -c "import ezdxf, trimesh, shapely; print('All modules installed')"
 - Switch to **RADIUS mode** to add fillets
 - Switch to **CHAMFER mode** for chamfers
 - Radii are validated against chord length automatically
+- Switch to **SELECT mode** to drag/move to reposition segements or points on the canvas
 
 ### 4. Preview
 - Stock envelope and profile are shown together
@@ -202,7 +205,7 @@ Controls for defining each point on your profile:
 - **Corner value**: Radius (for fillet) or distance (for chamfer)
 
 **Editor Buttons:**
-- **Add**: Add a new segment to the end of profile
+- **Add**: Add a new segment to the end of profile or after the selected point in the segment list
 - **Update**: Modify the selected segment's values
 - **Remove**: Delete the selected segment
 - **Undo**: Restore the last deleted segment from trash
@@ -221,8 +224,7 @@ Controls for defining each point on your profile:
 - **White background**: Work envelope and machine limits
 - **Blue profile**: Your current editable profile geometry
 - **Cyan profile** (if imported): Background reference from DXF/STL/3MF
-- **Grid lines**: Major and minor reference marks
-- **Dimensions**: Stock diameter, lengths, tool positions
+- **Dimensions**: Stock diameter, lengths
 
 **Mouse controls:**
 - **Scroll wheel up/down**: Zoom in/out (centers on cursor position)
@@ -230,7 +232,7 @@ Controls for defining each point on your profile:
 - **Middle-click + drag**: Alternative pan method
 
 **Keyboard:**
-- **Double-click on canvas**: Expand to fullscreen (fills window)
+- **Click Max canvas**: Expand to fullscreen (fills window)
 - **Escape key**: Exit fullscreen, return to normal layout
 
 ---
@@ -267,27 +269,13 @@ script=~/linuxcnc/conversational/axis_integration/run_profiler.sh
 menu_name=Conversational
 
 # Label for the menu option
-menu_label=Profile (OD / ID)
+menu_label=Profile Editor...
 ```
 
 Edit this file to customize menu text or point to a different profiler script.
 
 ---
 
-## Reuse in PyNGCGUI
-
-The G-code logic is completely separated from the UI:
-
-```python
-gen = ProfileGenerator(params)
-gcode = gen.generate(points)
-```
-
-This allows easy reuse inside a PyNGCGUI panel:
-- Collect points and parameters in your UI
-- Call `generate()`
-- Write to a temporary `.ngc`
-- Load and run via LinuxCNC
 
 ---
 
@@ -295,13 +283,11 @@ This allows easy reuse inside a PyNGCGUI panel:
 
 Planned enhancements (not yet implemented):
 
-- Select mode (move points and segments directly)
-- Segment splitting by clicking near a line
 - Box-select and multi-point transforms
 - Numeric constraint editing (lock X or Z)
-- Optional metric/imperial toggle
+- Optional metric/imperial toggle (really, who works in imperial?)
 
-These are intentionally deferred to keep the first canvas editor iteration stable and reviewable.
+These are intentionally deferred to keep the first canvas editor iteration stable and reviewable. But more so because of a lack of time (and it works for me as is)
 
 ---
 
@@ -344,6 +330,7 @@ Author: Oscar Wilbers (2026)
 - Workpiece damage or scrap
 - Machine damage or malfunction
 - Personal injury
+- Mental anguish
 - Any other losses or damages resulting from the use of this software
 
 You use this tool **entirely at your own risk**.

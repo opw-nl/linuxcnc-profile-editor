@@ -30,3 +30,6 @@ generated_profile*
 # Backup files
 *.bak
 *.backup
+
+# Shell configuration
+.bash_profile
