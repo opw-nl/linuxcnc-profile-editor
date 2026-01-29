@@ -12,9 +12,35 @@ import subprocess
 
 root_window = globals().get("root_window")
 
+_SETTINGS_DEFAULTS = {
+    "script": "~/linuxcnc/conversational/axis_integration/run_profiler.sh",
+    "menu_name": "Conversational",
+    "menu_label": "Profile (OD / ID)",
+}
+
+def _load_settings():
+    settings = dict(_SETTINGS_DEFAULTS)
+    settings_path = os.path.join(os.path.dirname(__file__), "menusettings.txt")
+    try:
+        with open(settings_path, "r") as f:
+            for raw in f:
+                line = raw.strip()
+                if not line or line.startswith("#"):
+                    continue
+                if "=" not in line:
+                    continue
+                key, value = line.split("=", 1)
+                key = key.strip()
+                value = value.strip()
+                if key in settings:
+                    settings[key] = value
+    except Exception:
+        pass
+    return settings
+
 def _run_profiler():
-    script = "~/linuxcnc/conversational/axis_integration/run_profiler.sh"
-    script_path = os.path.expanduser(script)
+    settings = _load_settings()
+    script_path = os.path.expanduser(settings["script"])
 
     subprocess.Popen([script_path])
 
@@ -51,18 +77,22 @@ def _install_menu(tries=200):
             return
 
         # Prevent duplicates
-        if _menu_has_label(menubar_path, "Conversational"):
+        settings = _load_settings()
+        menu_name = settings["menu_name"]
+        menu_label = settings["menu_label"]
+
+        if _menu_has_label(menubar_path, menu_name):
             print("USER_COMMAND_FILE: Conversational menu already present")
             return
 
         # Create submenu (Tkinter object is fine here; it creates a Tcl menu widget)
         conv = tk.Menu(tl, tearoff=0)
-        conv.add_command(label="Profile (OD / ID)", command=_run_profiler)
+        conv.add_command(label=menu_label, command=_run_profiler)
 
         # Add it to the *existing* AXIS menubar using Tcl calls
         root_window.tk.call(
             menubar_path, "add", "cascade",
-            "-label", "Conversational",
+            "-label", menu_name,
             "-menu", conv._w
         )
 
