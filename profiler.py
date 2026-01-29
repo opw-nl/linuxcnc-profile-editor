@@ -1,4 +1,7 @@
 """
+Conversational Profile Editor - profile-editor
+Author: Oscar Wilbers (2026)
+
 Minimal conversational lathe profiler for LinuxCNC/PathPilot (PyNGCGUI-friendly).
 
  - Enter Z,X profile points (diameter values if using G7) in the order to be cut.

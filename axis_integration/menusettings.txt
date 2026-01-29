@@ -1,3 +1,6 @@
+# Conversational Profile Editor - profile-editor
+# Author: Oscar Wilbers (2026)
+# 
 # Simple key=value settings for add_conversational_menu.py
 # Lines starting with # are comments.
 script=~/linuxcnc/conversational/axis_integration/run_profiler.sh

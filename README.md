@@ -1,15 +1,64 @@
-# Conversational Profile (PyNGCGUI-friendly)
+# Conversational Profile Lathe Editor
 
 A lightweight Tk-based conversational editor for lathe profiles, designed for **LinuxCNC / PathPilot** style workflows.
 
-It lets you **sketch, edit, and preview turning profiles interactively**, then generates a correct **G71 or G72 roughing cycle with a G70 finish pass**.  
-All core functionality uses only the Python standard library (Tk), so it can be dropped directly into a PyNGCGUI environment.
+It lets you **sketch, edit, and preview turning profiles interactively**, then generates a correct **G71 or G72 roughing cycle with a G70 finish pass**. All core functionality uses only the Python standard library (Tk), so it can be dropped directly into a PyNGCGUI or AXIS environment.
 
 Optional DXF / 3MF import is supported via external libraries.
 
 ---
 
-## Design goals
+## ⚠️ Warning
+
+**Use at your own risk.** This tool is provided as-is with light testing. While it generates valid G-code for LinuxCNC canned cycles, always:
+- **Test your code on a safe machine first** (simulation or dry run)
+- **Verify the G-code output** before running on your actual workpiece
+- **Monitor the first pass** before running unattended
+- **Back up your LinuxCNC configuration** before integrating with AXIS
+
+Errors in profile definition, cycle parameters, or tool setup can result in broken tools, damaged parts, or machine damage.
+
+---
+
+## Quick Install
+
+### 1. Copy to LinuxCNC
+
+```bash
+cp -r conversational ~/linuxcnc/
+```
+
+This creates `~/linuxcnc/conversational/` with all necessary files.
+
+### 2. Test Standalone
+
+```bash
+cd ~/linuxcnc/conversational
+python3 profiler.py
+```
+
+You should see the Conversational Profile GUI launch.
+
+### 3. (Optional) Integrate with AXIS
+
+Edit your AXIS machine INI file:
+
+```bash
+nano ~/.linuxcnc/configs/YOUR_CONFIG_NAME/YOUR_CONFIG_NAME.ini
+```
+
+Add or create a `[FILTER]` section:
+
+```ini
+[FILTER]
+USER_COMMAND_FILE = ~/linuxcnc/conversational/axis_integration/add_conversational_menu.py
+```
+
+After restarting AXIS, you'll see a new **Conversational** menu with an option to launch the Profile Editor.
+
+---
+
+## Design Goals
 
 This tool is intentionally **not** a full CAD/CAM system. The goals are:
 
@@ -21,9 +70,9 @@ This tool is intentionally **not** a full CAD/CAM system. The goals are:
 
 ---
 
-## Key features
+## Key Features
 
-### Profile editing
+### Profile Editing
 - Interactive canvas-based editor
 - Add points by clicking in **LINES mode**
 - Fillets (C) and chamfers (A) applied per-corner
@@ -31,7 +80,7 @@ This tool is intentionally **not** a full CAD/CAM system. The goals are:
 - Segment list with live synchronization to the canvas
 - Clean-slate delete: start from an empty profile at any time
 
-### Drawing aids
+### Drawing Aids
 - Shift modifier for **angle constraint** (0° / 45° / 90°)
 - Optional snap-to-grid (configurable step size)
 - Rubber-band preview while drawing
@@ -43,12 +92,13 @@ This tool is intentionally **not** a full CAD/CAM system. The goals are:
 - Stable stock envelope prevents jumpy zooming
 - Fixed stock length for predictable view bounds
 
-### Import & tracing
+### Import & Tracing
 - DXF import (LWPOLYLINE / POLYLINE, optional LINE/ARC stitching)
 - 3MF / STL outline projection via trimesh
 - Imported outlines can be:
   - Applied as editable profile points, or
   - Used as a **background template** for manual tracing
+- See `examples/` folder for sample files with proper attribution
 
 ### Output
 - Generates:
@@ -62,72 +112,68 @@ This tool is intentionally **not** a full CAD/CAM system. The goals are:
 
 ---
 
-## Run
+## System Requirements
+
+- **Python 3.9+** with tkinter
+- **Linux with LinuxCNC** (or standalone use)
+
+### Verify Python and Tkinter
 
 ```bash
-cd conversational
-python3 profiler.py
+python3 --version
+python3 -c "import tkinter; print('tkinter OK')"
 ```
 
-Optional: enable DXF import (reads first LWPOLYLINE / POLYLINE):
-```bash
-python3 -m pip install --user ezdxf
-```
+**If tkinter is missing:**
+- **Ubuntu/Debian:** `sudo apt install python3-tk`
+- **Fedora:** `sudo dnf install python3-tkinter`
+- **macOS:** Download Python from python.org (includes tkinter)
 
 ---
 
-## Installation on Debian with LinuxCNC
+## Optional Dependencies
 
-LinuxCNC typically uses the system Python. On newer Debian versions (12+), pip is restricted to prevent conflicts with system packages.
-
-### 1. Install via apt (preferred when available)
+For DXF and 3MF import support, install additional packages:
 
 ```bash
-sudo apt update
-sudo apt install python3-shapely python3-lxml python3-networkx
-```
+# On standard systems:
+pip3 install --user ezdxf trimesh
 
-### 2. Install packages not in apt repositories (ezdxf, trimesh)
-
-On newer Debian, even `--user` may be blocked. On a **dedicated LinuxCNC machine**, use:
-
-```bash
+# On LinuxCNC (newer Debian with pip restrictions):
 pip3 install --break-system-packages ezdxf trimesh
 ```
 
-This is safe as long as you do not overwrite apt-managed packages.
-
-### Verify installation
+Verify installation:
 
 ```bash
 python3 -c "import ezdxf, trimesh, shapely; print('All modules installed')"
 ```
 
-**Notes:**
+**Package purposes:**
 - DXF import → `ezdxf`
 - 3MF import → `trimesh`, `networkx`, `lxml`
 - Non-convex outline extraction → `shapely`
 
 ---
 
-## Usage overview
+## Usage Overview
 
-### 1. Set stock and cycle parameters
+### 1. Set Stock and Cycle Parameters
 - Stock diameter and length
 - Safe clearances
 - G71 (OD/ID turning) or G72 (facing)
 - DOC, retract, finish allowance, feeds, spindle
 
-### 2. Create the profile
-- optionally import dxf, stl or 3MF to use as background image
+### 2. Create the Profile
+- Optionally import DXF, STL, or 3MF to use as background image
 - Use **LINES mode** to click points directly on the canvas
 - Z is enforced monotonic (required for LinuxCNC canned cycles)
 - Hold **Shift** to constrain angles (horizontal / vertical / 45°)
 - Optional snap-to-grid for precise placement
 
-### 3. Add corners and arcs
-- Switch to **RADIUS** mode to add fillets
-- Switch to **CHAMFER** mode for chamfers
+### 3. Add Corners and Arcs
+- Switch to **RADIUS mode** to add fillets
+- Switch to **CHAMFER mode** for chamfers
 - Radii are validated against chord length automatically
 
 ### 4. Preview
@@ -135,10 +181,96 @@ python3 -c "import ezdxf, trimesh, shapely; print('All modules installed')"
 - Selected segment is highlighted
 - Background templates (DXF / 3MF) can be displayed for tracing
 
-### 5. Generate code
+### 5. Generate Code
 - Click **Generate G-code**
 - Output is written to `generated_profile.ngc`
 - Full program is also shown in the text window
+
+---
+
+## Segment Editor Details
+
+Controls for defining each point on your profile:
+
+- **Z**: Axial position along spindle (negative goes into work)
+- **X**: Radial position (diameter value if using G7, radius if using G8)
+- **R**: Arc radius at this point (0 = straight line to next point)
+- **Corner type**: 
+  - `none` = sharp corner
+  - `A (fillet)` = rounded corner
+  - `C (chamfer)` = angled corner
+- **Corner value**: Radius (for fillet) or distance (for chamfer)
+
+**Editor Buttons:**
+- **Add**: Add a new segment to the end of profile
+- **Update**: Modify the selected segment's values
+- **Remove**: Delete the selected segment
+- **Undo**: Restore the last deleted segment from trash
+- **Delete All**: Clear entire profile (you'll be prompted)
+
+**Segment List:**
+- Click any segment to select it and load into editor fields
+- Drag segments to reorder points in profile sequence
+- Press Delete or Backspace key to remove selected segment
+
+---
+
+## Visual Canvas
+
+**What you see:**
+- **White background**: Work envelope and machine limits
+- **Blue profile**: Your current editable profile geometry
+- **Cyan profile** (if imported): Background reference from DXF/STL/3MF
+- **Grid lines**: Major and minor reference marks
+- **Dimensions**: Stock diameter, lengths, tool positions
+
+**Mouse controls:**
+- **Scroll wheel up/down**: Zoom in/out (centers on cursor position)
+- **Right-click + drag**: Pan/move the view around
+- **Middle-click + drag**: Alternative pan method
+
+**Keyboard:**
+- **Double-click on canvas**: Expand to fullscreen (fills window)
+- **Escape key**: Exit fullscreen, return to normal layout
+
+---
+
+## AXIS Integration
+
+### How It Works
+
+The `add_conversational_menu.py` script (placed in the AXIS integration directory) automatically:
+- Adds a "Conversational" menu to the AXIS menu bar
+- Registers the Profile Editor as a menu item
+- Handles launching profiler.py when selected
+- Works across all LinuxCNC configurations without modification
+
+### The Complete Workflow
+
+1. **Launch profiler.py** (standalone or from AXIS menu)
+2. **Edit your profile visually** using the segment editor or import geometry
+3. **Configure machining parameters** (cycle, tools, speeds, feeds)
+4. **Generate G-code** (profiler validates and compiles LinuxCNC-compatible program)
+5. **Send to AXIS** (profiler writes `.ngc` file and loads it via `axis-remote`)
+6. **Preview/simulate in AXIS** (optional, but recommended before running)
+7. **Run on machine** (execute the program in AXIS)
+
+### Configuration
+
+The AXIS integration is customizable via `axis_integration/menusettings.txt`:
+
+```ini
+# Path to the profiler script
+script=~/linuxcnc/conversational/axis_integration/run_profiler.sh
+
+# Name of the menu item
+menu_name=Conversational
+
+# Label for the menu option
+menu_label=Profile (OD / ID)
+```
+
+Edit this file to customize menu text or point to a different profiler script.
 
 ---
 
@@ -159,7 +291,7 @@ This allows easy reuse inside a PyNGCGUI panel:
 
 ---
 
-## Current limitations / roadmap
+## Current Limitations & Roadmap
 
 Planned enhancements (not yet implemented):
 
@@ -170,3 +302,89 @@ Planned enhancements (not yet implemented):
 - Optional metric/imperial toggle
 
 These are intentionally deferred to keep the first canvas editor iteration stable and reviewable.
+
+---
+
+## Credits
+
+**Conversational Profile Editor - profile-editor**
+
+Author: Oscar Wilbers (2026)
+
+---
+
+## Troubleshooting
+
+### profiler.py won't start
+- Verify Python 3.9+ is installed: `python3 --version`
+- Verify tkinter is available: `python3 -c "import tkinter"`
+- Check the terminal for error messages
+
+### AXIS menu doesn't appear
+- Verify the INI file points to the correct path for `add_conversational_menu.py`
+- Restart AXIS after editing the INI file
+- Check `~/.linuxcnc/latest.log` for errors
+
+### DXF import fails
+- Install ezdxf: `pip3 install --user ezdxf`
+- Verify the file is a valid LWPOLYLINE or POLYLINE
+
+### Missing dependencies on LinuxCNC
+- Use `pip3 install --break-system-packages` for newer Debian systems
+- Or install via apt where available: `sudo apt install python3-shapely python3-lxml python3-networkx`
+
+---
+
+## Disclaimer & Safety
+
+### Legal Notice
+
+**This software is provided "as-is" without warranty of any kind.** The author (Oscar Wilbers) assumes no liability for:
+- Tool breakage or damage
+- Workpiece damage or scrap
+- Machine damage or malfunction
+- Personal injury
+- Any other losses or damages resulting from the use of this software
+
+You use this tool **entirely at your own risk**.
+
+### Critical Safety Requirements
+
+Before using this tool on any machine:
+
+1. **User Responsibility** – You are responsible for understanding:
+   - G-code syntax and semantics
+   - Your machine's mechanical capabilities and limits
+   - Proper tool setup, speeds, and feeds for your materials
+   - LinuxCNC configuration and operation
+
+2. **Validation is Essential** – Always:
+   - Run G-code through a simulator (LinuxCNC's preview) first
+   - Verify spindle speeds and feed rates are appropriate for your tool and material
+   - Check for collisions (stock, chuck, turret, etc.)
+   - Run a dry cycle without a workpiece if possible
+   - Monitor the first actual cut closely
+
+3. **Machine-Specific Testing** – Different machines have:
+   - Different maximum spindle speeds
+   - Different feed rate limits
+   - Different tool holder clearances
+   - Different servo/stepper tuning
+   
+   What works on one machine may not work on another.
+
+4. **Never Run Unattended** – Always stay at the machine with:
+   - Hand on the emergency stop button
+   - Ready to halt immediately if anything seems wrong
+   - Eyes on the cutting action, not on your phone
+
+5. **Start Conservative** – When in doubt:
+   - Use lower speeds and feeds initially
+   - Increase gradually while monitoring
+   - A broken tool is cheaper than a wrecked machine
+
+### Reporting Issues
+
+If you find bugs or have safety concerns, document them clearly and report them. Do not hide safety issues or ignore warnings.
+
+---

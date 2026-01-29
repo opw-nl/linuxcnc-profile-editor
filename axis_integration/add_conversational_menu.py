@@ -1,3 +1,6 @@
+# Conversational Profile Editor - profile-editor
+# Author: Oscar Wilbers (2026)
+#
 # USER_COMMAND_FILE for AXIS (runs inside AXIS)
 # Adds a "Conversational" menu to the existing AXIS menubar (.menu)
 # without replacing the standard menus.
