@@ -7,14 +7,16 @@ try:
 except ImportError:
     import tkinter as tk
 
+import os
 import subprocess
 
 root_window = globals().get("root_window")
 
 def _run_profiler():
     script = "~/linuxcnc/conversational/axis_integration/run_profiler.sh"
-    
-    subprocess.Popen([script])
+    script_path = os.path.expanduser(script)
+
+    subprocess.Popen([script_path])
 
 def _menu_has_label(menupath, label):
     """Return True if a cascade entry with given label already exists."""
