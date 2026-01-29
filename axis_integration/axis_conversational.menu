@@ -1,0 +1,6 @@
+[MENU]
+MENU = Conversational
+
+[MENU_ITEM]
+LABEL = Profile (OD / ID)
+COMMAND = ~/linuxcnc/conversational/axis_integration/run_profiler.sh

@@ -1,0 +1,4 @@
+{
+  "python.envFile": "${workspaceFolder}/.venv",
+  "platformio-ide.useBuiltinPython": false
+}
