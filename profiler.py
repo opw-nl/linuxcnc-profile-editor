@@ -337,6 +337,14 @@ class Point:
     r: float = 0.0  # arc radius to this point (0 = line)
     corner_type: str | None = None  # "A" chamfer, "C" fillet
     corner_value: float | None = None
+    
+    def __post_init__(self):
+        """Round all coordinates to 3 decimals to match display and avoid floating point errors."""
+        self.z = round(self.z, 3)
+        self.x = round(self.x, 3)
+        self.r = round(self.r, 3)
+        if self.corner_value is not None:
+            self.corner_value = round(self.corner_value, 3)
 
 
 @dataclass
@@ -361,6 +369,10 @@ class ProfileParams:
     tool: str = "1"  # rough tool
     tool_finish: Optional[str] = None  # finish tool (None => same as rough)
     coolant: bool = False
+    fill_profile: bool = False  # fill area below profile curve
+    profile_fill_color: str = "#87CEEB"  # default fill color (sky blue)
+    fill_profile_half: bool = False  # 50% transparent fill (stipple)
+    background_image_color: str = "#a6a6a6"  # background image tint
 
 
 class ProfileGenerator:
@@ -437,7 +449,7 @@ class ProfileGenerator:
 
         start_x = self._start_x(pts)
         start_z = pts[0].z + p.safe_clear_z
-        lines.append(f"G0 X{start_x:.4f} Z{start_z:.4f}")
+        lines.append(f"G0 X{start_x:.3f} Z{start_z:.3f}")
 
         lines.append(f"O{subprogram_number} SUB")
         lines += ["    " + l for l in self._emit_profile_block(pts)]
@@ -449,15 +461,15 @@ class ProfileGenerator:
             lines += self._emit_g71(pts, sub_id=subprogram_number)
 
         # Clear stock at safe intermediate point before homing
-        lines.append(f"G0 X{p.stock_diam:.4f} Z{pts[0].z + 1.0:.4f}")
+        lines.append(f"G0 X{p.stock_diam:.3f} Z{pts[0].z + 1.0:.3f}")
         if p.coolant:
             lines.append("M9")
         lines.append("M5")
         # Lathe-safe retract: move to safe positions, then home
         safe_retract_x = max(p.stock_diam, max(pt.x for pt in pts)) + 5.0
         safe_retract_z = 0.0
-        lines.append(f"G0 X{safe_retract_x:.4f}")
-        lines.append(f"G0 Z{safe_retract_z:.4f}")
+        lines.append(f"G0 X{safe_retract_x:.3f}")
+        lines.append(f"G0 Z{safe_retract_z:.3f}")
         lines.append("G28")
         lines.append("M30")
         return "\n".join(lines) + "\n"
@@ -470,11 +482,11 @@ class ProfileGenerator:
         for pt in pts:
             if abs(pt.r) > 1e-6:
                 gcode = "G2" if pt.r > 0 else "G3"
-                block.append(f"{gcode} X{pt.x:.4f} Z{pt.z:.4f} R{abs(pt.r):.4f}")
+                block.append(f"{gcode} X{pt.x:.3f} Z{pt.z:.3f} R{abs(pt.r):.3f}")
                 last_had_corner = False
                 continue
 
-            line = f"G1 X{pt.x:.4f} Z{pt.z:.4f}"
+            line = f"G1 X{pt.x:.3f} Z{pt.z:.3f}"
             if not last_had_corner:
                 corner = self._corner_word(pt)
                 if corner:
@@ -500,7 +512,7 @@ class ProfileGenerator:
         word = pt.corner_type.upper()
         if word not in ("A", "C"):
             return ""
-        return f"{word}{pt.corner_value:.4f}"
+        return f"{word}{pt.corner_value:.3f}"
 
     def _emit_g71(self, pts: Sequence[Point], contour_sub_id: int) -> List[str]:
         """Emit LinuxCNC G71/G70 using Q<contour_sub_id> (no Fanuc P/Q labels)."""
@@ -511,7 +523,7 @@ class ProfileGenerator:
         start_z = p.start_z if abs(p.start_z) > 1e-9 else pts[0].z + p.safe_clear_z
 
         lines.append(
-            f"G71 Q{contour_sub_id} X{start_x:.4f} Z{start_z:.4f} D{p.stock_allow:.4f} I{p.doc:.4f} R{p.retract:.4f} F{p.feed_rough}"
+            f"G71 Q{contour_sub_id} X{start_x:.3f} Z{start_z:.3f} D{p.stock_allow:.3f} I{p.doc:.3f} R{p.retract:.3f} F{p.feed_rough}"
         )
         lines.append(f"G70 Q{contour_sub_id} F{p.feed_finish}")
         return lines
@@ -525,7 +537,7 @@ class ProfileGenerator:
         start_z = p.start_z if abs(p.start_z) > 1e-9 else pts[0].z + p.safe_clear_z
 
         lines.append(
-            f"G72 Q{contour_sub_id} X{start_x:.4f} Z{start_z:.4f} D{p.stock_allow:.4f} I{p.doc:.4f} R{p.retract:.4f} F{p.feed_rough}"
+            f"G72 Q{contour_sub_id} X{start_x:.3f} Z{start_z:.3f} D{p.stock_allow:.3f} I{p.doc:.3f} R{p.retract:.3f} F{p.feed_rough}"
         )
         lines.append(f"G70 Q{contour_sub_id} F{p.feed_finish}")
         return lines
@@ -564,7 +576,7 @@ class ProfileGenerator:
 
         start_x = self._calculate_start_x(pts)
         start_z = p.start_z if abs(p.start_z) > 1e-9 else pts[0].z + p.safe_clear_z
-        lines.append(f"G0 X{start_x:.4f} Z{start_z:.4f}")
+        lines.append(f"G0 X{start_x:.3f} Z{start_z:.3f}")
 
         if p.cycle.upper() == "G72":
             cycle_lines = self._emit_g72(pts, contour_sub_id=subprogram_number)
@@ -592,7 +604,7 @@ class ProfileGenerator:
 
         start_x = self._calculate_start_x(pts)
         start_z = p.start_z if abs(p.start_z) > 1e-9 else pts[0].z + p.safe_clear_z
-        lines.append(f"    G0 X{start_x:.4f} Z{start_z:.4f}")
+        lines.append(f"    G0 X{start_x:.3f} Z{start_z:.3f}")
 
         if p.cycle.upper() == "G72":
             cycle_lines = self._emit_g72(pts, contour_sub_id=contour_sub_id)
@@ -616,13 +628,13 @@ class ProfileGenerator:
 
         start_x = self._calculate_start_x(pts)
         start_z = p.start_z if abs(p.start_z) > 1e-9 else pts[0].z + p.safe_clear_z
-        lines.append(f"    G0 X{start_x:.4f} Z{start_z:.4f}")
+        lines.append(f"    G0 X{start_x:.3f} Z{start_z:.3f}")
 
         # Emit only roughing cycle (no G70)
         if p.cycle.upper() == "G72":
-            rough_line = f"G72 Q{contour_sub_id} X{start_x:.4f} Z{start_z:.4f} D{p.stock_allow:.4f} I{p.doc:.4f} R{p.retract:.4f} F{p.feed_rough}"
+            rough_line = f"G72 Q{contour_sub_id} X{start_x:.3f} Z{start_z:.3f} D{p.stock_allow:.3f} I{p.doc:.3f} R{p.retract:.3f} F{p.feed_rough}"
         else:
-            rough_line = f"G71 Q{contour_sub_id} X{start_x:.4f} Z{start_z:.4f} D{p.stock_allow:.4f} I{p.doc:.4f} R{p.retract:.4f} F{p.feed_rough}"
+            rough_line = f"G71 Q{contour_sub_id} X{start_x:.3f} Z{start_z:.3f} D{p.stock_allow:.3f} I{p.doc:.3f} R{p.retract:.3f} F{p.feed_rough}"
         lines.append(f"    {rough_line}")
 
         lines.append(f"o{wrapper_sub_id} endsub")
@@ -641,7 +653,7 @@ class ProfileGenerator:
 
         start_x = self._calculate_start_x(pts)
         start_z = p.start_z if abs(p.start_z) > 1e-9 else pts[0].z + p.safe_clear_z
-        lines.append(f"    G0 X{start_x:.4f} Z{start_z:.4f}")
+        lines.append(f"    G0 X{start_x:.3f} Z{start_z:.3f}")
 
         # Emit only finishing pass
         lines.append(f"    G70 Q{contour_sub_id} F{p.feed_finish}")
@@ -853,22 +865,24 @@ class ProfileGenerator:
             return
         
         cycle_upper = cycle.upper()
+        # Use 0.0005 tolerance (half of 0.001, the 3rd decimal place)
+        tol = 0.0005
         
         if cycle_upper == "G71":
             # Z must be monotonic (decreasing or flat)
             for i in range(1, len(pts)):
-                if pts[i].z > pts[i - 1].z:
+                if pts[i].z > pts[i - 1].z + tol:
                     raise ValueError(
-                        f"G71 profile not monotonic: Z increases from point {i-1} ({pts[i-1].z:.4f}) "
-                        f"to point {i} ({pts[i].z:.4f}). Z must be non-increasing."
+                        f"G71 profile not monotonic: Z increases from point {i-1} ({pts[i-1].z:.3f}) "
+                        f"to point {i} ({pts[i].z:.3f}). Z must be non-increasing."
                     )
         elif cycle_upper == "G72":
             # X must be monotonic (decreasing or flat)
             for i in range(1, len(pts)):
-                if pts[i].x > pts[i - 1].x:
+                if pts[i].x > pts[i - 1].x + tol:
                     raise ValueError(
-                        f"G72 profile not monotonic: X increases from point {i-1} ({pts[i-1].x:.4f}) "
-                        f"to point {i} ({pts[i].x:.4f}). X must be non-increasing."
+                        f"G72 profile not monotonic: X increases from point {i-1} ({pts[i-1].x:.3f}) "
+                        f"to point {i} ({pts[i].x:.3f}). X must be non-increasing."
                     )
 
 
@@ -1029,6 +1043,10 @@ class ProfileApp:
             },
             "last_radius_value": self.last_radius_value,
             "last_chamfer_value": self.last_chamfer_value,
+            "display": {
+                "profile_fill_color": self.params.profile_fill_color,
+                "background_image_color": self.params.background_image_color,
+            },
         }
 
     def _apply_state(self, data: dict) -> None:
@@ -1116,6 +1134,24 @@ class ProfileApp:
                 self.last_radius_value = float(data["last_radius_value"])
             if "last_chamfer_value" in data:
                 self.last_chamfer_value = float(data["last_chamfer_value"])
+            
+            # Load display colors (but always show background on startup)
+            if "display" in data:
+                d = data["display"]
+                if "profile_fill_color" in d:
+                    self.params.profile_fill_color = d["profile_fill_color"]
+                    if hasattr(self, "color_swatch"):
+                        self.color_swatch.config(bg=self.params.profile_fill_color, activebackground=self.params.profile_fill_color)
+                if "background_image_color" in d:
+                    self.params.background_image_color = d["background_image_color"]
+                    if hasattr(self, "bg_color_swatch"):
+                        self.bg_color_swatch.config(bg=self.params.background_image_color, activebackground=self.params.background_image_color)
+            
+            # Force background visibility to on (even if saved as off)
+            if hasattr(self, "show_background_var"):
+                self.show_background_var.set(True)
+                if hasattr(self, "bg_btn"):
+                    self.bg_btn.config(text="Hide Background")
         
         except Exception as e:
             self.show_status(f"Error applying state: {e}", color="red")
@@ -1313,6 +1349,7 @@ class ProfileApp:
         feed_menu.pack(side="left", padx=(2, 0))
         self.entries["feed_mode"] = self.feed_mode_var
 
+        # Display controls
         tk.Label(left_params, text="STOCK & CLEAR", font=("TkDefaultFont", 9, "bold")).pack(anchor="w", pady=(8, 4))
         stock_fields = [
             ("stock_diam", "Stock dia", str(self.params.stock_diam)),
@@ -1605,6 +1642,41 @@ class ProfileApp:
         )
         self.chk_mirror.pack(side="left", padx=(12, 4))
 
+        # Display controls for preview
+        self.fill_profile_var = tk.BooleanVar(value=self.params.fill_profile)
+        fill_chk = tk.Checkbutton(
+            controls_bar,
+            text="Fill profile",
+            variable=self.fill_profile_var,
+            command=lambda: self._schedule_preview(),
+        )
+        fill_chk.pack(side="left", padx=(12, 4))
+
+        self.color_swatch = tk.Label(controls_bar, width=3, bg=self.params.profile_fill_color, relief="sunken", bd=2)
+        self.color_swatch.pack(side="left", padx=(0, 8))
+        self.color_swatch.bind("<Button-1>", lambda e: self._choose_fill_color())
+
+        self.fill_profile_half_var = tk.BooleanVar(value=self.params.fill_profile_half)
+        fill_half_chk = tk.Checkbutton(
+            controls_bar,
+            text="50%",
+            variable=self.fill_profile_half_var,
+            command=lambda: self._schedule_preview(),
+        )
+        fill_half_chk.pack(side="left", padx=(0, 8))
+
+        self.show_background_var = tk.BooleanVar(value=True)
+        bg_btn = tk.Button(controls_bar, text="Hide BG", width=8, command=self._toggle_background_visibility)
+        bg_btn.pack(side="left", padx=(0, 4))
+        self.bg_btn = bg_btn
+
+        self.bg_color_swatch = tk.Label(controls_bar, width=3, bg=self.params.background_image_color, relief="sunken", bd=2)
+        self.bg_color_swatch.pack(side="left", padx=(0, 4))
+        self.bg_color_swatch.bind("<Button-1>", lambda e: self._choose_background_color())
+        
+        delete_bg_btn = tk.Button(controls_bar, text="Del BG", width=6, command=self._delete_background)
+        delete_bg_btn.pack(side="left", padx=(0, 0))
+
         self.canvas = tk.Canvas(right, width=600, height=350, bg="white", relief="sunken", bd=1)
         self.canvas.pack(fill="both", expand=True, pady=(0, 4))
         self.canvas.bind("<ButtonPress-1>", self._on_canvas_pan_start)
@@ -1658,7 +1730,22 @@ class ProfileApp:
     def show_status(self, message: str, color: str = "red") -> None:
         """Display a status message that auto-clears after 5 seconds.
         Color defaults to red for errors; pass a lighter color for info.
+        Also logs all messages to console for debugging.
         """
+        import sys
+        
+        # Log to console based on severity
+        # Check message content to distinguish success from warnings (both use yellow #FFD966)
+        if color in ("green", "#00ff00") or any(keyword in message.lower() for keyword in 
+                                                  ["generated and saved", "loaded in axis", "removed", "applied", "imported"]):
+            print(f"[SUCCESS] {message}")
+        elif color in ("red", "#ff0000"):
+            print(f"[ERROR] {message}", file=sys.stderr)
+        elif "must be" in message.lower() or "error" in message.lower() or "failed" in message.lower():
+            print(f"[WARNING] {message}", file=sys.stderr)
+        else:
+            print(f"[INFO] {message}")
+        
         self.status_label.config(text=message, fg=color)
         # Cancel any existing timer
         if self.status_clear_timer:
@@ -1795,7 +1882,7 @@ class ProfileApp:
         for i, pt in enumerate(self.points):
             # Show R for the segment from this point to the next point
             r_next = self.points[i + 1].r if i + 1 < len(self.points) else 0.0
-            label = f"Z={pt.z:.2f}, X={pt.x:.2f}, R→{r_next:.2f}"
+            label = f"Z={pt.z:.3f}, X={pt.x:.3f}, R→{r_next:.3f}"
             if pt.corner_type and pt.corner_value is not None:
                 label += f" {pt.corner_type.upper()}{pt.corner_value:.2f}"
             self.seg_list.insert(tk.END, label)
@@ -1825,8 +1912,8 @@ class ProfileApp:
         self.in_r.delete(0, tk.END)
         self.in_corner_val.delete(0, tk.END)
         pt = self.points[idx]
-        self.in_z.insert(0, f"{pt.z:.2f}")
-        self.in_x.insert(0, f"{pt.x:.2f}")
+        self.in_z.insert(0, f"{pt.z:.3f}")
+        self.in_x.insert(0, f"{pt.x:.3f}")
         # Radius applies to next segment
         if idx + 1 < len(self.points):
             r_next = self.points[idx + 1].r
@@ -3748,6 +3835,10 @@ class ProfileApp:
         p.tool_finish = self.entries.get("tool_finish", self.entries["tool"]).get().strip() or p.tool
         p.coolant = to_bool(self.entries["coolant"].get())
         p.diameter_mode = to_bool(self.entries["diameter_mode"].get())
+        p.fill_profile = self.fill_profile_var.get() if hasattr(self, "fill_profile_var") else False
+        p.profile_fill_color = self.params.profile_fill_color
+        p.fill_profile_half = self.fill_profile_half_var.get() if hasattr(self, "fill_profile_half_var") else False
+        p.background_image_color = self.params.background_image_color
         return p
 
     def preview(self) -> None:
@@ -3789,9 +3880,10 @@ class ProfileApp:
             out_path = "generated_profile.ngc"
             with open(out_path, "w", encoding="ascii") as fh:
                 fh.write(gcode)
+            out_path_abs = os.path.abspath(out_path)
             self.output_text.delete("1.0", tk.END)
             self.output_text.insert(tk.END, gcode)
-            self.show_status(f"G-code generated and saved to {out_path}", color="#FFD966")
+            self.show_status(f"G-code generated and saved to {out_path_abs}", color="#FFD966")
         except Exception as exc:
             self.show_status(f"Generate error: {exc}")
         self.preview_job = None
@@ -3866,6 +3958,51 @@ class ProfileApp:
         if self.preview_job:
             self.root.after_cancel(self.preview_job)
         self.preview_job = self.root.after(400, self.preview)
+
+    def _choose_fill_color(self) -> None:
+        try:
+            from tkinter import colorchooser
+            color = colorchooser.askcolor(
+                color=self.params.profile_fill_color,
+                title="Choose Profile Fill Color",
+            )
+            if color[1]:
+                self.params.profile_fill_color = color[1]
+                self.color_swatch.config(bg=color[1], activebackground=color[1])
+                self._schedule_preview()
+        except Exception as exc:
+            self.show_status(f"Color picker error: {exc}")
+
+    def _choose_background_color(self) -> None:
+        try:
+            from tkinter import colorchooser
+            color = colorchooser.askcolor(
+                color=self.params.background_image_color,
+                title="Choose Background Image Color",
+            )
+            if color[1]:
+                self.params.background_image_color = color[1]
+                self.bg_color_swatch.config(bg=color[1], activebackground=color[1])
+                self._schedule_preview()
+        except Exception as exc:
+            self.show_status(f"Color picker error: {exc}")
+
+    def _toggle_background_visibility(self) -> None:
+        self.show_background_var.set(not self.show_background_var.get())
+        self.bg_btn.config(
+            text="Show Background" if not self.show_background_var.get() else "Hide Background"
+        )
+        self._schedule_preview()
+    
+    def _delete_background(self) -> None:
+        """Clear background image template."""
+        if self.background_points:
+            if messagebox.askyesno("Delete Background", "Remove the background image template?"):
+                self.background_points = None
+                self.show_status("Background image removed", color="green")
+                self._schedule_preview()
+        else:
+            messagebox.showinfo("Delete Background", "No background image loaded.")
 
     def _constrain_point_045(self, z0: float, x0: float, z1: float, x1: float) -> tuple[float, float]:
         dz = z1 - z0
@@ -3987,14 +4124,20 @@ class ProfileApp:
         self.canvas.tag_lower("stock")
         
         # Draw background template if present (in preview space)
-        if self.background_points:
+        if self.background_points and self.show_background_var.get():
             bg_coords: List[float] = []
             for pt in self.background_points:
                 cz, cy = to_canvas(pt.z, pt.x * xf * xs)
                 bg_coords.extend([cz, cy])
             if bg_coords:
-                # Draw as filled polygon with 65% gray (#a6a6a6)
-                self.canvas.create_polygon(*bg_coords, fill="#a6a6a6", outline="#888", width=1, tags="background")
+                # Draw as filled polygon with configurable background tint
+                self.canvas.create_polygon(
+                    *bg_coords,
+                    fill=params.background_image_color,
+                    outline="#888",
+                    width=1,
+                    tags="background",
+                )
                 self.canvas.tag_lower("background")
                 self.canvas.tag_lower("stock")  # Ensure stock stays below background
 
@@ -4037,7 +4180,7 @@ class ProfileApp:
         model_max_x = max(xs_model + [stock_x_model])
         
         # Include background points in bounds if present (apply preview X scaling and sign)
-        if self.background_points:
+        if self.background_points and self.show_background_var.get():
             bg_xs_model = [pt.x for pt in self.background_points]  # Model values
             bg_xs_preview = [pt.x * xf * xs for pt in self.background_points]  # Preview-scaled and signed
             bg_zs = [pt.z for pt in self.background_points]
@@ -4086,14 +4229,19 @@ class ProfileApp:
         self.canvas.tag_lower("stock")
         
         # Draw background template if present (in preview space)
-        if self.background_points:
+        if self.background_points and self.show_background_var.get():
             bg_coords: List[float] = []
             for pt in self.background_points:
                 cz, cy = to_canvas(pt.z, pt.x * xf * xs)
                 bg_coords.extend([cz, cy])
             if bg_coords:
-                # Draw as filled polygon with 65% gray (#a6a6a6)
-                self.canvas.create_polygon(*bg_coords, fill="#a6a6a6", outline="#888", width=1)
+                # Draw as filled polygon with configurable background tint
+                self.canvas.create_polygon(
+                    *bg_coords,
+                    fill=params.background_image_color,
+                    outline="#888",
+                    width=1,
+                )
 
         # Build polyline with arc sampling for preview and segment highlighting
         # Note: sampled points use preview-scaled and signed X values for drawing
@@ -4154,6 +4302,22 @@ class ProfileApp:
         for z, x in sampled:
             cz, cy = to_canvas(z, x)
             coords.extend([cz, cy])
+        if coords and params.fill_profile:
+            fill_coords = list(coords)
+            last_z, _last_x = sampled[-1]
+            first_z, _first_x = sampled[0]
+            cz_bottom, cy_bottom = to_canvas(last_z, 0.0)
+            cz_start, cy_start = to_canvas(first_z, 0.0)
+            fill_coords.extend([cz_bottom, cy_bottom, cz_start, cy_start])
+            # Use stipple pattern for transparency effect
+            stipple_pattern = "gray12" if params.fill_profile_half else ""
+            self.canvas.create_polygon(
+                *fill_coords,
+                fill=params.profile_fill_color,
+                outline="",
+                stipple=stipple_pattern,
+                tags="profile_fill",
+            )
         if coords:
             self.canvas.create_line(*coords, fill="#0066cc", width=2)
 
