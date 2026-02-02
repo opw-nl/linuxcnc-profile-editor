@@ -79,7 +79,7 @@ Switch to **LINES mode** and click to add points along the profile:
 
 ---
 
-## Step 4: Add Chamfers and Radii
+## Step 4: Add curves, Chamfers and Radii
 
 Refine corners for better finishing:
 
@@ -95,7 +95,7 @@ Refine corners for better finishing:
 - External corners where tool entry/exit occurs
 - Sharp steps that don't need to be perfectly square
 
-### Adding a Radius (Fillet)
+### Adding a Radius Fillet
 
 1. Select the segment
 2. Switch to **RADIUS mode**
@@ -112,7 +112,22 @@ Refine corners for better finishing:
 
 ---
 
-## Step 5: Adjust Points and Segments
+## Step 5: Adding arc Segments
+
+Use arc segments when you want a smooth arc between two points:
+
+1. Switch draw mode to **SELECT**
+2. Click the segment you want to have a arc
+3. Enter the radius value when prompted
+4. The segment will appear in the list with an **R** value
+
+**Tip:** If the radius is too small for the chord length, it will be auto-corrected to the minimum valid radius.
+
+![Adding a radius segment](Images/9_intro.jpg)
+
+---
+
+## Step 6: Adjust Points and Segments
 
 Fine-tune the profile:
 
@@ -140,7 +155,7 @@ Fine-tune the profile:
 
 ---
 
-## Step 6: Set Machining Parameters
+## Step 7: Set Machining Parameters
 
 Configure the cutting cycle:
 
@@ -170,7 +185,7 @@ Configure the cutting cycle:
 
 ---
 
-## Step 7: Generate G-code
+## Step 8: Generate G-code
 
 1. Click **Generate G-code** button
 2. Review the generated program in the text window
@@ -198,7 +213,7 @@ G70 P10 Q20 F80
 
 ---
 
-## Step 8: Send to LinuxCNC
+## Step 9: Send to LinuxCNC
 
 ### Option A: Direct Send (AXIS Running)
 
