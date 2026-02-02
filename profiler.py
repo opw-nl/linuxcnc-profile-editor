@@ -922,6 +922,7 @@ class ProfileApp:
         self.pan_z_offset: float = 0.0
         self.pan_x_offset: float = 0.0
         self._pan_start: dict | None = None
+        self._3mf_last_path: str | None = None  # Store 3MF file path for re-projection on settings change
         self.delete_undo_stack: List[Tuple[int, Point]] = []
         self.preview_job = None
         self.snap_enabled = tk.BooleanVar(value=False)
@@ -1512,7 +1513,9 @@ class ProfileApp:
         self.dxf_z_offset_entry.bind("<Return>", self._validate_and_refresh_dxf)
         self.dxf_z_offset_entry.bind("<KP_Enter>", self._validate_and_refresh_dxf)
 
-        tk.Button(dxf_opts, text="Apply imported outline", command=self.apply_dxf).pack(pady=(8, 0))
+        self.apply_dxf_btn = tk.Button(dxf_opts, text="Apply imported outline", command=self.apply_dxf)
+        self.apply_dxf_btn.pack(pady=(8, 0))
+        self.apply_dxf_btn.pack_forget()  # Hidden by default
 
         # 3MF sub-tab
         tab_3mf = tk.Frame(import_notebook)
@@ -1548,8 +1551,8 @@ class ProfileApp:
         planes = tk.Frame(threemf_proj)
         planes.pack(anchor="w", pady=(0, 6))
         for txt, val in (("XY", "XY"), ("XZ", "XZ"), ("ZX", "ZX")):
-            tk.Radiobutton(planes, text=txt, variable=self.threemf_plane, value=val).pack(side="left", padx=4)
-        tk.Checkbutton(threemf_proj, text="Convex hull", variable=self.threemf_convex_hull).pack(anchor="w", pady=2)
+            tk.Radiobutton(planes, text=txt, variable=self.threemf_plane, value=val, command=self._refresh_3mf_preview).pack(side="left", padx=4)
+        tk.Checkbutton(threemf_proj, text="Convex hull", variable=self.threemf_convex_hull, command=self._refresh_3mf_preview).pack(anchor="w", pady=2)
 
         scale_frm = tk.Frame(threemf_proj)
         scale_frm.pack(anchor="w", pady=(4, 0))
@@ -1565,6 +1568,9 @@ class ProfileApp:
         tk.Label(simp_frm, text="Simplify").pack(side="left")
         self.threemf_simplify_entry = tk.Entry(simp_frm, textvariable=self.threemf_simplify_tol, width=8)
         self.threemf_simplify_entry.pack(side="left", padx=6)
+        self.threemf_simplify_entry.bind("<FocusOut>", lambda _e: self._refresh_3mf_preview())
+        self.threemf_simplify_entry.bind("<Return>", lambda _e: self._refresh_3mf_preview())
+        self.threemf_simplify_entry.bind("<KP_Enter>", lambda _e: self._refresh_3mf_preview())
 
         # Right column
         right_col = tk.Frame(threemf_content)
@@ -1597,7 +1603,9 @@ class ProfileApp:
         # Bottom button spanning both columns
         button_frm = tk.Frame(tab_3mf)
         button_frm.pack(pady=8)
-        tk.Button(button_frm, text="Apply imported outline", command=self.apply_dxf).pack()
+        self.apply_3mf_btn = tk.Button(button_frm, text="Apply imported outline", command=self.apply_dxf)
+        self.apply_3mf_btn.pack()
+        self.apply_3mf_btn.pack_forget()  # Hidden by default
 
         # ===== RIGHT PANEL: PREVIEW & G-CODE =====
         self.preview_label = tk.Label(right, text="PREVIEW", font=("TkDefaultFont", 10, "bold"))
@@ -1854,8 +1862,15 @@ class ProfileApp:
                     p0 = self.points[idx]
                     p1 = self.points[idx + 1]
                     chord = math.hypot(p1.z - p0.z, p1.x - p0.x)
-                    if chord < 1e-9 or abs(r_val) < chord / 2.0:
-                        raise ValueError("Invalid radius for segment to next point.")
+                    if chord < 1e-9:
+                        raise ValueError("Invalid radius for segment to next point (zero-length segment).")
+                    min_radius = chord / 2.0
+                    if abs(r_val) < min_radius:
+                        # Auto-correct to minimum radius
+                        r_val = round(min_radius, 3)
+                        self.in_r.delete(0, tk.END)
+                        self.in_r.insert(0, str(r_val))
+                        self.show_status(f"Radius too small, auto-corrected to minimum: {r_val:.3f}", color="#FFD966")
                     self.points[idx + 1].r = r_val
                 else:
                     # Empty R clears segment radius
@@ -1940,8 +1955,14 @@ class ProfileApp:
         z_val = float(self.in_z.get()) if self.in_z.get().strip() else prev_z
         x_val = float(self.in_x.get()) if self.in_x.get().strip() else prev_x
         r_val = float(self.in_r.get()) if self.in_r.get().strip() else 0.0
-        if not self._validate_radius_field(idx, z_val, x_val, r_val):
+        is_valid, corrected = self._validate_radius_field(idx, z_val, x_val, r_val)
+        if not is_valid:
             raise ValueError("Invalid radius (must be >= half the chord to previous point).")
+        if corrected is not None:
+            r_val = corrected
+            self.in_r.delete(0, tk.END)
+            self.in_r.insert(0, str(r_val))
+            self.show_status(f"Radius too small, auto-corrected to minimum: {r_val:.3f}", color="#FFD966")
         corner_sel = self.corner_type.get().strip().upper()
         corner_word = None
         if corner_sel.startswith("A"):
@@ -1973,8 +1994,14 @@ class ProfileApp:
         z_val = float(self.in_z.get()) if self.in_z.get().strip() else cur.z
         x_val = float(self.in_x.get()) if self.in_x.get().strip() else cur.x
         r_val = float(self.in_r.get()) if self.in_r.get().strip() else 0.0
-        if not self._validate_radius_field(idx, z_val, x_val, r_val):
+        is_valid, corrected = self._validate_radius_field(idx, z_val, x_val, r_val)
+        if not is_valid:
             raise ValueError("Invalid radius (must be >= half the chord to previous point).")
+        if corrected is not None:
+            r_val = corrected
+            self.in_r.delete(0, tk.END)
+            self.in_r.insert(0, str(r_val))
+            self.show_status(f"Radius too small, auto-corrected to minimum: {r_val:.3f}", color="#FFD966")
 
         corner_sel = self.corner_type.get().strip().upper()
         corner_word = cur.corner_type
@@ -2958,6 +2985,9 @@ class ProfileApp:
             # Clamp negative X to zero (lathe radius cannot be negative)
             outline = [(z, max(x, 0.0)) for z, x in outline]
 
+            # Store file path for re-projection when settings change
+            self._3mf_last_path = path
+            
             # Store unscaled verts; scaling applied in _apply_3mf_scale_and_refresh
             self.dxf_raw_verts_unscaled = [(float(u), float(v), 0.0) for u, v in outline]
             self.dxf_closed = True
@@ -3731,6 +3761,81 @@ class ProfileApp:
         self.dxf_preview_points = self._compute_dxf_points_from_raw()
         self.preview()
 
+    def _refresh_3mf_preview(self) -> None:
+        """Recompute 3MF preview with current projection settings (Plane, Convex hull, Simplify).
+        Re-projects the mesh using the current plane, convex hull, and simplify settings."""
+        # Only refresh if we have a 3MF import in progress (not DXF)
+        if self.import_source != "3mf" or not self.dxf_raw_verts_unscaled:
+            return
+        
+        try:
+            import trimesh  # type: ignore
+        except ImportError:
+            self.show_status("Trimesh required for 3MF refresh", color="orange")
+            return
+        
+        # We need the original file path to reload and re-project
+        # Since we don't store it, we'll need to re-process from dxf_raw_verts_unscaled
+        # But dxf_raw_verts_unscaled is already the final outline; we need the MESH to re-project
+        # 
+        # For now, trigger a re-import with the last selected path if available
+        # OR, we store the 3mf_last_path during import_3mf
+        if not hasattr(self, '_3mf_last_path') or not self._3mf_last_path:
+            return
+        
+        try:
+            mesh = trimesh.load(self._3mf_last_path, force="mesh")
+            if mesh.is_empty:
+                raise ValueError("Mesh is empty.")
+            
+            # Re-project with current plane setting
+            plane = self.threemf_plane.get()
+            pts_2d, faces = self._project_mesh_to_2d(mesh, plane)
+            
+            # Re-outline with current convex hull setting
+            outline = self._outline_from_projected(pts_2d, faces, self.threemf_convex_hull.get())
+            if len(outline) < 3:
+                raise ValueError("Could not compute outline from mesh.")
+            
+            # Re-simplify with current tolerance
+            outline = self._simplify_polyline(outline, tol=self.threemf_simplify_tol.get())
+            if len(outline) < 3:
+                raise ValueError("Outline simplified away; adjust projection or scale.")
+            
+            # Ensure X is non-negative
+            min_x_outline = min(p[1] for p in outline)
+            if min_x_outline < 0:
+                shift = -min_x_outline
+                outline = [(z, x + shift) for z, x in outline]
+            
+            # Close loop
+            if outline[0] != outline[-1]:
+                outline.append(outline[0])
+            
+            # Clamp negative X
+            outline = [(z, max(x, 0.0)) for z, x in outline]
+            
+            # Store unscaled verts and re-apply scaling
+            self.dxf_raw_verts_unscaled = [(float(u), float(v), 0.0) for u, v in outline]
+            self._apply_3mf_scale_and_refresh()
+            self._refresh_dxf_preview()
+        except Exception as exc:
+            self.show_status(f"3MF refresh error: {exc}", color="red")
+
+    def _show_apply_buttons(self) -> None:
+        """Show the Apply imported outline buttons."""
+        if hasattr(self, 'apply_dxf_btn'):
+            self.apply_dxf_btn.pack(pady=(8, 0))
+        if hasattr(self, 'apply_3mf_btn'):
+            self.apply_3mf_btn.pack()
+
+    def _hide_apply_buttons(self) -> None:
+        """Hide the Apply imported outline buttons."""
+        if hasattr(self, 'apply_dxf_btn'):
+            self.apply_dxf_btn.pack_forget()
+        if hasattr(self, 'apply_3mf_btn'):
+            self.apply_3mf_btn.pack_forget()
+
     def apply_dxf(self) -> None:
         """Commit the current DXF preview points into the editor or as background."""
         if not self.dxf_preview_points:
@@ -3749,6 +3854,7 @@ class ProfileApp:
         self.dxf_preview_points = None
         self.dxf_raw_verts = None
         self.dxf_closed = False
+        self._hide_apply_buttons()
         self._refresh_points_list()
         self._set_input_fields(self.points[0])
         self.preview()
@@ -3757,24 +3863,27 @@ class ProfileApp:
 
     def _validate_radius_field(
         self, idx: int | None = None, z_val: float | None = None, x_val: float | None = None, r_val: float | None = None
-    ) -> bool:
+    ) -> tuple[bool, float | None]:
+        """Validate radius field and return (is_valid, corrected_value).
+        If radius is too small, returns (True, min_radius) to auto-correct.
+        """
         text = self.in_r.get().strip()
         if r_val is None:
             if not text:
                 self.in_r.configure(bg=self.r_bg_default, fg=self.r_fg_default)
-                return True
+                return (True, None)
             try:
                 r_val = float(text)
             except ValueError:
                 self.in_r.configure(bg="misty rose", fg="black")
-                return False
+                return (False, None)
         if idx is None:
             sel = self.seg_list.curselection()
             idx = sel[0] if sel else len(self.points)
         # First point cannot have a radius
         if idx == 0 and abs(r_val) > 1e-9:
             self.in_r.configure(bg="misty rose", fg="black")
-            return False
+            return (False, None)
         prev = None
         if idx and idx - 1 < len(self.points):
             prev = self.points[idx - 1]
@@ -3784,9 +3893,9 @@ class ProfileApp:
             # No previous point yet; allow empty/zero radius only
             if abs(r_val) < 1e-9:
                 self.in_r.configure(bg=self.r_bg_default, fg=self.r_fg_default)
-                return True
+                return (True, None)
             self.in_r.configure(bg="misty rose", fg="black")
-            return False
+            return (False, None)
         prev_z, prev_x = prev.z, prev.x
         if z_val is None:
             z_val = float(self.in_z.get()) if self.in_z.get().strip() else prev_z
@@ -3795,12 +3904,18 @@ class ProfileApp:
         chord = math.hypot(z_val - prev_z, x_val - prev_x)
         if abs(r_val) < 1e-9:
             self.in_r.configure(bg=self.r_bg_default, fg=self.r_fg_default)
-            return True
-        if chord < 1e-9 or abs(r_val) < chord / 2.0:
+            return (True, None)
+        if chord < 1e-9:
             self.in_r.configure(bg="misty rose", fg="black")
-            return False
+            return (False, None)
+        min_radius = chord / 2.0
+        if abs(r_val) < min_radius:
+            # Auto-correct to minimum radius
+            corrected = round(min_radius, 3)
+            self.in_r.configure(bg=self.r_bg_default, fg=self.r_fg_default)
+            return (True, corrected)
         self.in_r.configure(bg=self.r_bg_default, fg=self.r_fg_default)
-        return True
+        return (True, None)
 
     def _parse_points(self) -> List[Point]:
         if len(self.points) < 2:
@@ -3846,11 +3961,14 @@ class ProfileApp:
             params = self._read_params()
             if self.dxf_preview_points is not None:
                 pts = self.dxf_preview_points
+                self._show_apply_buttons()
             elif len(self.points) < 2:
+                self._hide_apply_buttons()
                 self._draw_preview_empty(params)
                 return
             else:
                 pts = self._parse_points()
+                self._hide_apply_buttons()
 
             sel = self.seg_list.curselection()
             # Use selected point index as owner for highlighting
