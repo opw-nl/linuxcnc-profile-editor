@@ -6,7 +6,7 @@ It lets you **sketch, edit, and preview turning profiles interactively**, then g
 
 Optional DXF / 3MF import is supported via external libraries.
 
-Built for my own use, but then realised that others might like it too. But then spent way too much time on clean up... Keep in mind, my knowledge of LinuxCNC is fairly basic!
+Built for my own use, but then realised that others might like it too. But then spent way too much time on clean up... Keep in mind, my knowledge of LinuxCNC is fairly basic! In addition, this in only tested and used with Axis so far. Send to linux might not work in other ui's. 
 
 See the basic step-by-step tutorial in [examples/WORKFLOW.md](examples/WORKFLOW.md).
 
