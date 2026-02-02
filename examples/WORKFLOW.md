@@ -253,6 +253,15 @@ G70 P10 Q20 F80
    - Be ready to halt immediately
 
 ![AXIS preview showing toolpath](Images/14_intro.jpg)
+
+In this case, there is too much meat above the profile. Simple open the editor again. Let it open the previous session and all settings are restored from the previous setting. Now adjust the stock size to match the actual stock (maybe add a mm or 2 for 'dry testing')
+
+![AXIS preview showing toolpath](Images/16_intro.jpg)
+
+Send the file to linuxcnc again... 
+
+![AXIS preview showing corrected toolpath](Images/18_intro.jpg)
+
 ## Expected Results
 
 **After successful execution:**

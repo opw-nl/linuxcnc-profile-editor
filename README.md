@@ -2,11 +2,13 @@
 
 A lightweight Tk-based conversational editor for lathe profiles, designed for **LinuxCNC / PathPilot** style workflows.
 
-It lets you **sketch, edit, and preview turning profiles interactively**, then generates a correct **G71 or G72 roughing cycle with a G70 finish pass**. All core functionality uses only the Python standard library (Tk), so it can be dropped directly into a AXIS environment.
+It lets you **sketch, edit, and preview turning profiles interactively**, then generates a **G71 or G72 roughing cycle with a G70 finish pass**. All core functionality uses only the Python standard library (Tk), so it can be dropped directly into a AXIS environment.
 
 Optional DXF / 3MF import is supported via external libraries.
 
-Built for my own use, but then realised that other might like it too...
+Built for my own use, but then realised that other might like it too. But spent way too much time on clean up...
+
+See the basic step-by-step tutorial in [examples/WORKFLOW.md](examples/WORKFLOW.md).
 
 ---
 
