@@ -1197,6 +1197,11 @@ class ProfileApp:
         with open(path, "r") as f:
             data = json.load(f)
         self._apply_state(data)
+        # Update params from loaded entries
+        try:
+            self.params = self._read_params()
+        except Exception:
+            pass  # If params can't be read yet, preview() will handle it
         # Populate list from self.points and select first if available
         if hasattr(self, "seg_list"):
             sel_idx = 0 if self.points else None

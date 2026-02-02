@@ -33,7 +33,7 @@ We'll create a turned profile by:
 
 **Result:** The STL will be loaded and analyzed for rotational profile extraction.
 
-> 📸 **Screenshot suggestion:** Main window after loading, showing the import dialog
+![Main window after loading, showing the import dialog](Images/3_intro.jpg)
 
 ---
 
@@ -48,7 +48,7 @@ We'll create a turned profile by:
 - Better for complex shapes that need simplification
 - Lets you decide which features to include/exclude
 
-> 📸 **Screenshot suggestion:** Canvas showing cyan background outline with grid
+![Canvas showing cyan background outline with grid](Images/4_intro.jpg)
 
 ---
 
@@ -75,7 +75,7 @@ Switch to **LINES mode** and click to add points along the profile:
 - Use **snap-to-grid** for precision
 - Fewer points = smoother cuts (add only essential features)
 
-> 📸 **Screenshot suggestion:** Canvas with blue profile points overlaid on cyan background
+![Canvas with blue profile points overlaid on cyan background](Images/5_intro.jpg)
 
 ---
 
@@ -108,7 +108,7 @@ Refine corners for better finishing:
 - Transitions between diameters
 - Functional radii (e.g., O-ring grooves)
 
-> 📸 **Screenshot suggestion:** Segment editor showing chamfer/radius settings
+![Segment editor showing chamfer/radius settings](Images/12_intro.jpg)
 
 ---
 
@@ -136,7 +136,7 @@ Fine-tune the profile:
 - Verify arcs don't exceed chord length limits
 - Ensure profile stays within stock envelope
 
-> 📸 **Screenshot suggestion:** Canvas with adjusted profile, showing final geometry
+![Canvas with adjusted profile, showing final geometry](Images/6_intro.jpg)
 
 ---
 
@@ -166,7 +166,7 @@ Configure the cutting cycle:
 - **X clearance:** 2mm (radial safe distance)
 - **Z clearance:** 2mm (axial safe distance)
 
-> 📸 **Screenshot suggestion:** Parameters panel with values filled in
+![Parameters panel with values filled in](Images/19_intro.jpg)
 
 ---
 
@@ -194,7 +194,7 @@ N20 G0 X0 Z0
 G70 P10 Q20 F80
 ```
 
-> 📸 **Screenshot suggestion:** G-code output window showing generated program
+![G-code output window showing generated program](Images/20_intro.jpg)
 
 ---
 
@@ -237,10 +237,7 @@ G70 P10 Q20 F80
    - Listen for unusual sounds
    - Be ready to halt immediately
 
-> 📸 **Screenshot suggestion:** AXIS preview showing toolpath
-
----
-
+![AXIS preview showing toolpath](Images/14_intro.jpg)
 ## Expected Results
 
 **After successful execution:**
