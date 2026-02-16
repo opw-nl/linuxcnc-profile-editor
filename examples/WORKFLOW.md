@@ -69,7 +69,7 @@ Switch to **LINES mode** and click to add points along the profile:
 - Point 5: Z=-18, X=22 (taper start)
 - Point 6: Z=-22, X=20 (thread diameter)
 - Point 7: Z=-25, X=0 (center, end of profile)
-
+  
 **Tips:**
 - Hold **Shift** to constrain to horizontal/vertical
 - Use **snap-to-grid** for precision

@@ -230,14 +230,16 @@ class ProfileOperation(OperationBase):
 class OperationManager:
     """Manages a list of operations and generates a combined main program + subprograms."""
 
-    def __init__(self, metric: bool = True, spindle_rpm: int = 1000) -> None:
+    def __init__(self, metric: bool = True, spindle_rpm: int = 1000, spindle_dir: str = "M3") -> None:
         """
         Args:
             metric: True for G21 (mm), False for G20 (inches)
             spindle_rpm: Default spindle speed
+            spindle_dir: Default spindle direction (M3/M4)
         """
         self.metric = metric
         self.spindle_rpm = spindle_rpm
+        self.spindle_dir = spindle_dir
         self.operations: List[OperationBase] = []
 
     def add_operation(self, op: OperationBase) -> None:
@@ -302,7 +304,7 @@ class OperationManager:
                 if line.startswith("T"):
                     lines.append("M5")
                     lines.append(f"{line} M6 G43")
-                    lines.append("G97 S%d M3" % self.spindle_rpm)
+                    lines.append("G97 S%d %s" % (self.spindle_rpm, self.spindle_dir))
                     i += 1
                     continue
                 lines.append(main_lines[i])
@@ -366,6 +368,7 @@ class ProfileParams:
     feed_rough: float = 0.2
     feed_finish: float = 0.1
     spindle_rpm: int = 1200
+    spindle_dir: str = "M3"
     tool: str = "1"  # rough tool
     tool_finish: Optional[str] = None  # finish tool (None => same as rough)
     coolant: bool = False
@@ -443,7 +446,7 @@ class ProfileGenerator:
         lines.append("G7" if p.diameter_mode else "G8")
         lines.append(f"T{p.tool}")
         lines.append("G95" if p.feed_per_rev else "G94")
-        lines.append(f"G97 S{p.spindle_rpm} M3")
+        lines.append(f"G97 S{p.spindle_rpm} {p.spindle_dir}")
         if p.coolant:
             lines.append("M8")
 
@@ -1308,13 +1311,53 @@ class ProfileApp:
         tk.Label(left_params, text="MACHINING", font=("TkDefaultFont", 9, "bold")).pack(anchor="w", pady=(0, 4))
         mach_fields = [
             ("cycle", "Cycle", self.params.cycle),
-            ("spindle_rpm", "Spindle (RPM)", str(self.params.spindle_rpm)),
+        ]
+        for key, label, default in mach_fields:
+            frm = tk.Frame(left_params)
+            frm.pack(fill="x", pady=1)
+            tk.Label(frm, text=label, width=14, anchor="w").pack(side="left")
+            ent = tk.Entry(frm, width=10)
+            ent.insert(0, default)
+            ent.pack(side="left", padx=(2, 0))
+            self.entries[key] = ent
+            ent.bind("<KeyRelease>", lambda _e: self._schedule_preview())
+            ent.bind("<FocusOut>", lambda _e: self._schedule_preview())
+
+        # Spindle direction (M3/M4)
+        spindle_dir_frm = tk.Frame(left_params)
+        spindle_dir_frm.pack(fill="x", pady=1)
+        tk.Label(spindle_dir_frm, text="Spindle Dir", width=14, anchor="w").pack(side="left")
+        spindle_dir_default = "M3 (CW)" if self.params.spindle_dir.strip().upper() != "M4" else "M4 (CCW)"
+        self.spindle_dir_var = tk.StringVar(value=spindle_dir_default)
+        spindle_dir_menu = tk.OptionMenu(
+            spindle_dir_frm,
+            self.spindle_dir_var,
+            "M3 (CW)",
+            "M4 (CCW)",
+            command=lambda _v: self._schedule_preview(),
+        )
+        spindle_dir_menu.config(width=8)
+        spindle_dir_menu.pack(side="left", padx=(2, 0))
+        self.entries["spindle_dir"] = self.spindle_dir_var
+
+        # Spindle speed (RPM)
+        spindle_rpm_frm = tk.Frame(left_params)
+        spindle_rpm_frm.pack(fill="x", pady=1)
+        tk.Label(spindle_rpm_frm, text="Spindle (RPM)", width=14, anchor="w").pack(side="left")
+        spindle_rpm_ent = tk.Entry(spindle_rpm_frm, width=10)
+        spindle_rpm_ent.insert(0, str(self.params.spindle_rpm))
+        spindle_rpm_ent.pack(side="left", padx=(2, 0))
+        self.entries["spindle_rpm"] = spindle_rpm_ent
+        spindle_rpm_ent.bind("<KeyRelease>", lambda _e: self._schedule_preview())
+        spindle_rpm_ent.bind("<FocusOut>", lambda _e: self._schedule_preview())
+
+        tool_fields = [
             ("tool", "Tool # rough", self.params.tool),
             # Default finish tool to current rough tool for UI convenience
             ("tool_finish", "Tool # finish", self.params.tool),
             ("coolant", "Coolant?", "false"),
         ]
-        for key, label, default in mach_fields:
+        for key, label, default in tool_fields:
             frm = tk.Frame(left_params)
             frm.pack(fill="x", pady=1)
             tk.Label(frm, text=label, width=14, anchor="w").pack(side="left")
@@ -3951,6 +3994,8 @@ class ProfileApp:
         p.feed_rough = float(self.entries["feed_rough"].get())
         p.feed_finish = float(self.entries["feed_finish"].get())
         p.spindle_rpm = int(float(self.entries["spindle_rpm"].get()))
+        spindle_dir_value = self.entries["spindle_dir"].get() if isinstance(self.entries["spindle_dir"], tk.StringVar) else self.entries["spindle_dir"].get()
+        p.spindle_dir = "M4" if "M4" in spindle_dir_value.upper() else "M3"
         p.tool = self.entries["tool"].get().strip() or "1"
         p.tool_finish = self.entries.get("tool_finish", self.entries["tool"]).get().strip() or p.tool
         p.coolant = to_bool(self.entries["coolant"].get())
@@ -3991,7 +4036,7 @@ class ProfileApp:
             pts = self._parse_points()
             params = self._read_params()
             # Create an operation manager with a single profile operation
-            manager = OperationManager(metric=params.metric, spindle_rpm=params.spindle_rpm)
+            manager = OperationManager(metric=params.metric, spindle_rpm=params.spindle_rpm, spindle_dir=params.spindle_dir)
             profile_op = ProfileOperation(
                 name="Profile",
                 points=pts,
@@ -4022,7 +4067,7 @@ class ProfileApp:
             pts = self._parse_points()
             params = self._read_params()
 
-            manager = OperationManager(metric=params.metric, spindle_rpm=params.spindle_rpm)
+            manager = OperationManager(metric=params.metric, spindle_rpm=params.spindle_rpm, spindle_dir=params.spindle_dir)
             profile_op = ProfileOperation(
                 name="Profile",
                 points=pts,

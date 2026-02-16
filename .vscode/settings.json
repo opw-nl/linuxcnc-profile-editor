@@ -1,4 +1,5 @@
 {
   "python.envFile": "${workspaceFolder}/.venv",
-  "platformio-ide.useBuiltinPython": false
+  "platformio-ide.useBuiltinPython": true,
+  "python.terminal.activateEnvInCurrentTerminal": true
 }
