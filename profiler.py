@@ -360,9 +360,9 @@ class ProfileParams:
     stock_len: float = 40.0  # stock length in Z (mm)
     safe_clear_x: float = 2.0
     safe_clear_z: float = 2.0
-    doc: float = 2.0  # depth of cut per pass (I)
+    doc: float = 2.0  # depth of cut per pass (D)
     retract: float = 1.0  # retract amount between passes (R)
-    stock_allow: float = 0.2  # stock to leave for G70 finish (D)
+    stock_allow: float = 0.2  # stock to leave for G70 finish (I)
     start_x: float = 0.0  # starting X for cycle entry (0 => auto)
     start_z: float = 0.0  # starting Z for cycle entry (0 => auto)
     feed_rough: float = 0.2
@@ -402,8 +402,8 @@ class ProfileGenerator:
         Subprogram mode structure:
           O#### SUB
               G0 X... Z...           ← Rapid approach (no label)
-                            G71/G72 Q... D... I... ← Roughing cycle after approach
-                            G70 Q...               ← Finishing pass
+              G71/G72 Q... D... I... ← Roughing cycle after approach
+              G70 Q...               ← Finishing pass
               G1 F...
               N100 G1 X... Z...      ← First geometry line (labeled)
               G1/G2/G3 ...           ← Middle geometry
@@ -1424,9 +1424,9 @@ class ProfileApp:
 
         tk.Label(right_params, text="CYCLE", font=("TkDefaultFont", 9, "bold")).pack(anchor="w", pady=(0, 4))
         cycle_fields = [
-            ("doc", "DOC (I)", str(self.params.doc)),
+            ("doc", "DOC (D)", str(self.params.doc)),
             ("retract", "Retract (R)", str(self.params.retract)),
-            ("stock_allow", "Stock (D)", str(self.params.stock_allow)),
+            ("stock_allow", "Stock (I)", str(self.params.stock_allow)),
             ("feed_rough", "Rough feed", str(self.params.feed_rough)),
             ("feed_finish", "Finish feed", str(self.params.feed_finish)),
             ("start_x", "Start X (optional)", str(self.params.start_x)),

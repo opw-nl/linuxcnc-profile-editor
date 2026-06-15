@@ -111,6 +111,9 @@ This tool is intentionally **not** a full CAD/CAM system. The goals are:
 - Generates:
   - G71 (longitudinal) or G72 (facing) roughing
   - G70 finish pass
+- Roughing cycle format:
+   - `G0 X... Z...` approach first
+   - `G71/G72 Q... D... I... R... F...` (D = DOC, I = finish stock allowance)
 - Supports OD / ID, G7 (diameter) or G8 (radius)
 - Automatic validation to prevent:
   - Non-monotonic Z paths
