@@ -402,8 +402,8 @@ class ProfileGenerator:
         Subprogram mode structure:
           O#### SUB
               G0 X... Z...           ← Rapid approach (no label)
-              G71/G72 P100 Q200 ...  ← Roughing cycle BEFORE contour
-              G70 P100 Q200 ...      ← Finishing pass
+                            G71/G72 Q... D... I... ← Roughing cycle after approach
+                            G70 Q...               ← Finishing pass
               G1 F...
               N100 G1 X... Z...      ← First geometry line (labeled)
               G1/G2/G3 ...           ← Middle geometry
@@ -526,7 +526,7 @@ class ProfileGenerator:
         start_z = p.start_z if abs(p.start_z) > 1e-9 else pts[0].z + p.safe_clear_z
 
         lines.append(
-            f"G71 Q{contour_sub_id} X{start_x:.3f} Z{start_z:.3f} D{p.stock_allow:.3f} I{p.doc:.3f} R{p.retract:.3f} F{p.feed_rough}"
+            f"G71 Q{contour_sub_id} D{p.doc:.3f} I{p.stock_allow:.3f} R{p.retract:.3f} F{p.feed_rough}"
         )
         lines.append(f"G70 Q{contour_sub_id} F{p.feed_finish}")
         return lines
@@ -540,7 +540,7 @@ class ProfileGenerator:
         start_z = p.start_z if abs(p.start_z) > 1e-9 else pts[0].z + p.safe_clear_z
 
         lines.append(
-            f"G72 Q{contour_sub_id} X{start_x:.3f} Z{start_z:.3f} D{p.stock_allow:.3f} I{p.doc:.3f} R{p.retract:.3f} F{p.feed_rough}"
+            f"G72 Q{contour_sub_id} D{p.doc:.3f} I{p.stock_allow:.3f} R{p.retract:.3f} F{p.feed_rough}"
         )
         lines.append(f"G70 Q{contour_sub_id} F{p.feed_finish}")
         return lines
@@ -635,9 +635,9 @@ class ProfileGenerator:
 
         # Emit only roughing cycle (no G70)
         if p.cycle.upper() == "G72":
-            rough_line = f"G72 Q{contour_sub_id} X{start_x:.3f} Z{start_z:.3f} D{p.stock_allow:.3f} I{p.doc:.3f} R{p.retract:.3f} F{p.feed_rough}"
+            rough_line = f"G72 Q{contour_sub_id} D{p.doc:.3f} I{p.stock_allow:.3f} R{p.retract:.3f} F{p.feed_rough}"
         else:
-            rough_line = f"G71 Q{contour_sub_id} X{start_x:.3f} Z{start_z:.3f} D{p.stock_allow:.3f} I{p.doc:.3f} R{p.retract:.3f} F{p.feed_rough}"
+            rough_line = f"G71 Q{contour_sub_id} D{p.doc:.3f} I{p.stock_allow:.3f} R{p.retract:.3f} F{p.feed_rough}"
         lines.append(f"    {rough_line}")
 
         lines.append(f"o{wrapper_sub_id} endsub")

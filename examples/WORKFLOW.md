@@ -201,12 +201,11 @@ Configure the cutting cycle:
 ```gcode
 (Stock diameter: 30mm, length: 30mm)
 G7 (diameter mode)
-G71 P10 Q20 U0.2 W0.1 D1.5 F150 S1200
-N10 G0 X26 Z0
+G0 X26 Z0
+G71 Q20 D1.5 I0.2 R1.0 F150
 G1 X26 Z-5
 ...
-N20 G0 X0 Z0
-G70 P10 Q20 F80
+G70 Q20 F80
 ```
 
 ![G-code output window showing generated program](Images/20_intro.jpg)
