@@ -24,6 +24,8 @@ Standard library only (Tk). Reuse ProfileGenerator in your own PyNGCGUI panel if
 """
 from __future__ import annotations
 
+__version__ = "1.1.0"
+
 import math
 import sys
 import os
@@ -305,12 +307,20 @@ class OperationManager:
                     lines.append("M5")
                     lines.append(f"{line} M6 G43")
                     lines.append("G97 S%d %s" % (self.spindle_rpm, self.spindle_dir))
+                    if isinstance(op, ProfileOperation) and op.params.od:
+                        lines.extend(op.generator._initial_clear_moves(op.points))
                     i += 1
                     continue
                 lines.append(main_lines[i])
                 i += 1
 
         # ===== MAIN PROGRAM FOOTER =====
+        last_profile = next(
+            (op for op in reversed(self.operations) if isinstance(op, ProfileOperation)),
+            None,
+        )
+        if last_profile is not None:
+            lines.extend(last_profile.generator._retract_moves(last_profile.points))
         lines.append("M5")
         lines.append("G28")
         lines.append("M30")
@@ -360,9 +370,9 @@ class ProfileParams:
     stock_len: float = 40.0  # stock length in Z (mm)
     safe_clear_x: float = 2.0
     safe_clear_z: float = 2.0
-    doc: float = 2.0  # depth of cut per pass (D)
+    doc: float = 2.0  # cutting increment (LinuxCNC 2.9 G71/G72 I)
     retract: float = 1.0  # retract amount between passes (R)
-    stock_allow: float = 0.2  # stock to leave for G70 finish (I)
+    stock_allow: float = 0.2  # remaining distance to profile / finish stock (LinuxCNC 2.9 G71/G72 D)
     start_x: float = 0.0  # starting X for cycle entry (0 => auto)
     start_z: float = 0.0  # starting Z for cycle entry (0 => auto)
     feed_rough: float = 0.2
@@ -517,17 +527,20 @@ class ProfileGenerator:
             return ""
         return f"{word}{pt.corner_value:.3f}"
 
+    def _g7x_rough_line(self, cycle: str, contour_sub_id: int) -> str:
+        """LinuxCNC 2.9: D = remaining distance to profile, I = cutting increment, R = retract."""
+        p = self.params
+        return (
+            f"{cycle} Q{contour_sub_id} "
+            f"D{p.stock_allow:.3f} I{p.doc:.3f} R{p.retract:.3f} F{p.feed_rough}"
+        )
+
     def _emit_g71(self, pts: Sequence[Point], contour_sub_id: int) -> List[str]:
         """Emit LinuxCNC G71/G70 using Q<contour_sub_id> (no Fanuc P/Q labels)."""
         p = self.params
         lines: List[str] = []
-
-        start_x = self._calculate_start_x(pts)
-        start_z = p.start_z if abs(p.start_z) > 1e-9 else pts[0].z + p.safe_clear_z
-
-        lines.append(
-            f"G71 Q{contour_sub_id} D{p.doc:.3f} I{p.stock_allow:.3f} R{p.retract:.3f} F{p.feed_rough}"
-        )
+        lines.append(self._g7x_rough_line("G71", contour_sub_id))
+        lines.extend(self._g71_g70_transition(pts))
         lines.append(f"G70 Q{contour_sub_id} F{p.feed_finish}")
         return lines
 
@@ -535,13 +548,8 @@ class ProfileGenerator:
         """Emit LinuxCNC G72/G70 using Q<contour_sub_id> (no Fanuc P/Q labels)."""
         p = self.params
         lines: List[str] = []
-
-        start_x = self._calculate_start_x(pts)
-        start_z = p.start_z if abs(p.start_z) > 1e-9 else pts[0].z + p.safe_clear_z
-
-        lines.append(
-            f"G72 Q{contour_sub_id} D{p.doc:.3f} I{p.stock_allow:.3f} R{p.retract:.3f} F{p.feed_rough}"
-        )
+        lines.append(self._g7x_rough_line("G72", contour_sub_id))
+        lines.extend(self._g71_g70_transition(pts))
         lines.append(f"G70 Q{contour_sub_id} F{p.feed_finish}")
         return lines
 
@@ -577,9 +585,7 @@ class ProfileGenerator:
         lines: List[str] = []
         p = self.params
 
-        start_x = self._calculate_start_x(pts)
-        start_z = p.start_z if abs(p.start_z) > 1e-9 else pts[0].z + p.safe_clear_z
-        lines.append(f"G0 X{start_x:.3f} Z{start_z:.3f}")
+        lines.extend(self._approach_moves(pts, indent=""))
 
         if p.cycle.upper() == "G72":
             cycle_lines = self._emit_g72(pts, contour_sub_id=subprogram_number)
@@ -604,10 +610,7 @@ class ProfileGenerator:
         p = self.params
 
         lines.append(f"o{wrapper_sub_id} sub")
-
-        start_x = self._calculate_start_x(pts)
-        start_z = p.start_z if abs(p.start_z) > 1e-9 else pts[0].z + p.safe_clear_z
-        lines.append(f"    G0 X{start_x:.3f} Z{start_z:.3f}")
+        lines.extend(self._approach_moves(pts, indent="    "))
 
         if p.cycle.upper() == "G72":
             cycle_lines = self._emit_g72(pts, contour_sub_id=contour_sub_id)
@@ -628,17 +631,11 @@ class ProfileGenerator:
         p = self.params
 
         lines.append(f"o{wrapper_sub_id} sub")
-
-        start_x = self._calculate_start_x(pts)
-        start_z = p.start_z if abs(p.start_z) > 1e-9 else pts[0].z + p.safe_clear_z
-        lines.append(f"    G0 X{start_x:.3f} Z{start_z:.3f}")
+        lines.extend(self._approach_moves(pts, indent="    "))
 
         # Emit only roughing cycle (no G70)
-        if p.cycle.upper() == "G72":
-            rough_line = f"G72 Q{contour_sub_id} D{p.doc:.3f} I{p.stock_allow:.3f} R{p.retract:.3f} F{p.feed_rough}"
-        else:
-            rough_line = f"G71 Q{contour_sub_id} D{p.doc:.3f} I{p.stock_allow:.3f} R{p.retract:.3f} F{p.feed_rough}"
-        lines.append(f"    {rough_line}")
+        cycle = "G72" if p.cycle.upper() == "G72" else "G71"
+        lines.append(f"    {self._g7x_rough_line(cycle, contour_sub_id)}")
 
         lines.append(f"o{wrapper_sub_id} endsub")
         return "\n".join(lines) + "\n"
@@ -653,16 +650,135 @@ class ProfileGenerator:
         p = self.params
 
         lines.append(f"o{wrapper_sub_id} sub")
-
-        start_x = self._calculate_start_x(pts)
-        start_z = p.start_z if abs(p.start_z) > 1e-9 else pts[0].z + p.safe_clear_z
-        lines.append(f"    G0 X{start_x:.3f} Z{start_z:.3f}")
+        lines.extend(self._approach_moves(pts, indent="    "))
 
         # Emit only finishing pass
         lines.append(f"    G70 Q{contour_sub_id} F{p.feed_finish}")
 
         lines.append(f"o{wrapper_sub_id} endsub")
         return "\n".join(lines) + "\n"
+
+    def _start_z(self, pts: Sequence[Point]) -> float:
+        p = self.params
+        return p.start_z if abs(p.start_z) > 1e-9 else pts[0].z + p.safe_clear_z
+
+    def _arc_extent_x(self, p0: Point, p1: Point) -> Tuple[float, float]:
+        """Min/max X along a G2/G3 R-arc, including bulge past the endpoints.
+
+        Circle math uses radius; X words are converted if diameter mode (G7).
+        """
+        scale = 2.0 if self.params.diameter_mode else 1.0
+        z0, x0 = p0.z, p0.x / scale
+        z1, x1 = p1.z, p1.x / scale
+        r = abs(p1.r)
+        vz, vx = z1 - z0, x1 - x0
+        chord = math.hypot(vz, vx)
+        if chord < 1e-9 or r + 1e-9 < chord / 2.0:
+            xs = (p0.x, p1.x)
+            return min(xs), max(xs)
+
+        mid_z, mid_x = (z0 + z1) / 2.0, (x0 + x1) / 2.0
+        perp_z, perp_x = -vx / chord, vz / chord
+        h = math.sqrt(max(r * r - (chord * chord) / 4.0, 0.0))
+        cw = p1.r > 0
+        sign = -1.0 if cw else 1.0
+        cx = mid_x + sign * perp_x * h
+        cz = mid_z + sign * perp_z * h
+
+        a0 = math.atan2(x0 - cx, z0 - cz)
+        a1 = math.atan2(x1 - cx, z1 - cz)
+        if cw and a1 > a0:
+            a1 -= 2 * math.pi
+        if not cw and a1 < a0:
+            a1 += 2 * math.pi
+
+        xs = [x0, x1]
+        lo, hi = (a1, a0) if a1 < a0 else (a0, a1)
+        for critical in (math.pi / 2.0, -math.pi / 2.0):
+            a = critical
+            while a < lo:
+                a += 2 * math.pi
+            while a > hi:
+                a -= 2 * math.pi
+            if lo - 1e-9 <= a <= hi + 1e-9:
+                xs.append(cx + r * math.sin(a))
+
+        return min(xs) * scale, max(xs) * scale
+
+    def _profile_extent_x(self, pts: Sequence[Point]) -> Tuple[float, float]:
+        """Min/max X of the contour, including arc sag past endpoints."""
+        min_x = max_x = pts[0].x
+        prev = pts[0]
+        for pt in pts[1:]:
+            if abs(pt.r) > 1e-9:
+                a_min, a_max = self._arc_extent_x(prev, pt)
+            else:
+                a_min = a_max = pt.x
+            min_x = min(min_x, prev.x, pt.x, a_min)
+            max_x = max(max_x, prev.x, pt.x, a_max)
+            prev = pt
+        return min_x, max_x
+
+    def _calculate_retract_x(self, pts: Sequence[Point]) -> float:
+        """Clearance X for rapids after a cycle. Ignores user start_x (may be a bore)."""
+        p = self.params
+        profile_min_x, profile_max_x = self._profile_extent_x(pts)
+        if p.od:
+            return max(p.stock_diam, profile_max_x) + p.safe_clear_x
+        return max(0.0, profile_min_x - p.safe_clear_x)
+
+    def _approach_moves(self, pts: Sequence[Point], indent: str = "") -> List[str]:
+        """L-shaped rapid to cycle start (no diagonal XZ)."""
+        start_x = self._calculate_start_x(pts)
+        start_z = self._start_z(pts)
+        if self.params.od:
+            return [
+                f"{indent}G0 X{start_x:.3f}",
+                f"{indent}G0 Z{start_z:.3f}",
+            ]
+        return [
+            f"{indent}G0 Z{start_z:.3f}",
+            f"{indent}G0 X{start_x:.3f}",
+        ]
+
+    def _g71_g70_transition(self, pts: Sequence[Point]) -> List[str]:
+        """Pull clear after G71/G72 so G70 does not rapid diagonally through stock."""
+        start_x = self._calculate_start_x(pts)
+        start_z = self._start_z(pts)
+        retract_x = self._calculate_retract_x(pts)
+        if self.params.od:
+            return [
+                f"G0 X{retract_x:.3f}",
+                f"G0 Z{start_z:.3f}",
+                f"G0 X{start_x:.3f}",
+            ]
+        return [
+            f"G0 Z{start_z:.3f}",
+            f"G0 X{start_x:.3f}",
+        ]
+
+    def _initial_clear_moves(self, pts: Sequence[Point]) -> List[str]:
+        """OD: X-out then Z, from an unknown previous position."""
+        retract_x = self._calculate_retract_x(pts)
+        start_z = self._start_z(pts)
+        return [
+            f"G0 X{retract_x:.3f}",
+            f"G0 Z{start_z:.3f}",
+        ]
+
+    def _retract_moves(self, pts: Sequence[Point]) -> List[str]:
+        """Clearance before G28. OD: X-out then Z. ID: Z-out then X."""
+        retract_x = self._calculate_retract_x(pts)
+        start_z = self._start_z(pts)
+        if self.params.od:
+            return [
+                f"G0 X{retract_x:.3f}",
+                f"G0 Z{start_z:.3f}",
+            ]
+        return [
+            f"G0 Z{start_z:.3f}",
+            f"G0 X{retract_x:.3f}",
+        ]
 
     def _calculate_start_x(self, pts: Sequence[Point]) -> float:
         """Calculate safe start X position for rapid approach.
@@ -676,6 +792,7 @@ class ProfileGenerator:
             start_x = max(0.0, profile_min_x - safe_clear_x)
         
         User can override via params.start_x if non-zero.
+        Retract uses _calculate_retract_x so a bore start_x is never used to pull out.
         """
         p = self.params
         
@@ -683,16 +800,7 @@ class ProfileGenerator:
         if abs(p.start_x) > 1e-9:
             return p.start_x
         
-        # Calculate based on profile and OD/ID
-        profile_max_x = max(pt.x for pt in pts)
-        profile_min_x = min(pt.x for pt in pts)
-        
-        if p.od:
-            # OD: start outside the stock + profile, with clearance
-            return max(p.stock_diam, profile_max_x) + p.safe_clear_x
-        else:
-            # ID: start inside the bore (to the left), never negative
-            return max(0.0, profile_min_x - p.safe_clear_x)
+        return self._calculate_retract_x(pts)
 
     def _validate_points(self, pts: List[Point]) -> List[Point]:
         """Remove duplicate/very close points and validate arc radii to avoid parallel line errors."""
@@ -913,7 +1021,7 @@ class ProfileApp:
     def __init__(self, root) -> None:  # tk.Tk (type hint deferred to avoid import)
         _ensure_tk_imported()
         self.root = root
-        self.root.title("Conversational Profile (G71/G72)")
+        self.root.title(f"Conversational Profile (G71/G72) v{__version__}")
         self.params = ProfileParams()
         self.points: List[Point] = []
         self.dxf_raw_verts: List[Tuple[float, float, float]] | None = None
@@ -1424,9 +1532,9 @@ class ProfileApp:
 
         tk.Label(right_params, text="CYCLE", font=("TkDefaultFont", 9, "bold")).pack(anchor="w", pady=(0, 4))
         cycle_fields = [
-            ("doc", "DOC (D)", str(self.params.doc)),
+            ("doc", "DOC (I)", str(self.params.doc)),
             ("retract", "Retract (R)", str(self.params.retract)),
-            ("stock_allow", "Stock (I)", str(self.params.stock_allow)),
+            ("stock_allow", "Stock (D)", str(self.params.stock_allow)),
             ("feed_rough", "Rough feed", str(self.params.feed_rough)),
             ("feed_finish", "Finish feed", str(self.params.feed_finish)),
             ("start_x", "Start X (optional)", str(self.params.start_x)),

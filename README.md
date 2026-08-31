@@ -1,5 +1,7 @@
 # Conversational Profile Lathe Editor
 
+Version **1.1.0**.
+
 A lightweight Tk-based conversational editor for lathe profiles, designed for **LinuxCNC / PathPilot** style workflows.
 
 It lets you **sketch, edit, and preview turning profiles interactively**, then generates a **G71 or G72 roughing cycle with a G70 finish pass**. All core functionality uses only the Python standard library (Tk), so it can be dropped directly into a AXIS environment.
@@ -16,7 +18,7 @@ See the basic step-by-step tutorial in [examples/WORKFLOW.md](examples/WORKFLOW.
 
 ## ⚠️ Warning
 
-**Use at your own risk.** This tool is provided as-is with light testing. While it generates valid G-code for LinuxCNC canned cycles, always:
+**Use at your own risk.** This tool is provided as-is with light testing. The 1.1.0 retract/arc-extent/D-I letter changes have **not yet been run on a real machine**. Always:
 - **Test your code on a safe machine first** (simulation or dry run)
 - **Verify the G-code output** before running on your actual workpiece
 - **Monitor the first pass** before running unattended
@@ -111,9 +113,12 @@ This tool is intentionally **not** a full CAD/CAM system. The goals are:
 - Generates:
   - G71 (longitudinal) or G72 (facing) roughing
   - G70 finish pass
-- Roughing cycle format:
-   - `G0 X... Z...` approach first
-   - `G71/G72 Q... D... I... R... F...` (D = DOC, I = finish stock allowance)
+- Roughing cycle format (native LinuxCNC 2.9, not PathPilot):
+   - L-shaped `G0 X` then `G0 Z` approach (OD; ID is Z then X)
+   - `G71/G72 Q... D... I... R... F...` — **D = remaining distance to profile** (finish stock), **I = cutting increment** (DOC), **R = retract**
+   - Explicit retract between G71/G72 and G70 so finish does not rapid diagonally through stock
+   - Start/retract X includes G2/G3 bulge past endpoints
+- PathPilot uses a different G71 letter set; this generator follows the [LinuxCNC 2.9 G71/G72 docs](https://linuxcnc.org/docs/2.9/html/gcode/g-code.html#gcode:g71-g72) only.
 - Supports OD / ID, G7 (diameter) or G8 (radius)
 - Automatic validation to prevent:
   - Non-monotonic Z paths
